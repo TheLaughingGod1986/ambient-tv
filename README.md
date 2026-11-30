@@ -36,6 +36,11 @@ photo upload or API key is required. Your existing services may have their own t
 views on an emulator. They contain no personal photos or account history. Weather
 and media accounts are not connected. They are not photographs of a household TV.*
 
+## New in 0.2.12
+
+- Home says when the photo sign-in has ended. A NAS sign-in is a session, so it stops working when the NAS restarts; the saved photos kept showing and nothing said that new ones had stopped arriving. Now the Featured memory tile, the Photos page and Photo connection settings read "Photos not updating · sign in again", and the Photos page offers Photo connection settings, until a new sign-in succeeds.
+- A Continue Watching card no longer shows the app logo when the media server lists an episode picture it does not have (common for episodes without matched details). Home then uses the series artwork, or the poster, instead.
+
 ## New in 0.2.11
 
 - Home no longer stutters for a second or two when it comes to the front after a while (switching the TV on, pressing Home after an app) or when the weather arrives. A new sky used to cross-fade in by redrawing the whole background in every frame, which a TV with 2 GB of memory cannot do smoothly. Now a new sky appears at once when Home has just come to the front, and otherwise changes in five quiet steps that give way to remote presses.

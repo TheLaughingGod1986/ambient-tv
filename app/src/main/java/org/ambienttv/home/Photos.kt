@@ -100,8 +100,8 @@ object Photos {
     c.sendBroadcast(Intent(WallpaperProviderContract.ACTION_WALLPAPER_PROVIDER_UPDATED).setPackage("com.spocky.projengmenu")
      .putExtra(WallpaperProviderContract.EXTRA_PROVIDER_ID,UUID).putExtra(WallpaperProviderContract.EXTRA_UPDATE_REASON,2))
    } catch(e: ApiFailure) {
-    message = when(e.code) { 106,107,119 -> "Session expired. Sign in again. Previous photos remain available."
-     403,404,406 -> "Complete sign-in or MFA in settings."
+    message = when(e.code) { 106,107,119 -> PhotoSignInPolicy.EXPIRED
+     403,404,406 -> PhotoSignInPolicy.INCOMPLETE
      else -> "Synology rejected the request (code ${e.code}). Previous photos remain available." }
    } catch(e: Exception) {
     val source=e.stackTrace.firstOrNull { it.className.startsWith("org.ambienttv.home.") }
@@ -122,6 +122,8 @@ object Photos {
    }
   }
  }
+ /** The NAS refused the last refresh until someone signs in again; the cached photos are still shown. */
+ fun needsSignIn(c: Context)=PhotoSignInPolicy.needed(c.getSharedPreferences("state",0).getString("status",null),AppPreferences.demo(c))
  fun hasCompleteCache(c: Context): Boolean {
   val expected=c.getSharedPreferences("state",0).getInt("generationCount",0)
   return ImagePolicy.completeGeneration(expected,currentFiles(c).size)

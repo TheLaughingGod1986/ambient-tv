@@ -4,7 +4,9 @@ import java.net.URLEncoder
 
 data class PlexResume(val server:String,val ratingKey:String,val title:String,val thumb:String,val position:Long,val duration:Long,val engagedAt:Long,val nextEpisode:Boolean=false,
  /** "movie" or "episode" as the server reports it; the fields below are blank or -1 when it does not say. */
- val type:String="",val show:String="",val season:Int=-1,val episode:Int=-1,val poster:String="",val section:String="",val showKey:String="")
+ val type:String="",val show:String="",val season:Int=-1,val episode:Int=-1,val poster:String="",val section:String="",val showKey:String="",
+ /** Other pictures of the same title, tried in order when the server lists [thumb] but does not have it. */
+ val spare:List<String> = emptyList())
 object PlexProtocol {
  fun parseHub(server:String,body:JSONObject,allowNextEpisodes:Boolean=false):List<PlexResume>{
   require(server.matches(Regex("[A-Za-z0-9_-]{1,128}")))
@@ -26,9 +28,20 @@ object PlexProtocol {
    val poster=art("grandparentThumb").ifBlank{if(item.optString("type")=="movie")art("thumb") else ""}
    result.add(PlexResume(server,key,title,thumb,if(nextEpisode)0 else position,duration,item.optLong("lastViewedAt",0),nextEpisode,
     item.optString("type"),parent,item.optInt("parentIndex",-1),item.optInt("index",-1),poster,item.optString("librarySectionTitle").trim(),
-    item.optString("grandparentRatingKey").takeIf{it.matches(Regex("[0-9]{1,16}"))}.orEmpty()))
+    item.optString("grandparentRatingKey").takeIf{it.matches(Regex("[0-9]{1,16}"))}.orEmpty(),
+    // Wide series or film artwork first, then the poster: an episode can be listed with a still the server never made.
+    listOf(art("grandparentArt"),art("art"),art("grandparentThumb")).filter{it.isNotBlank() && it!=thumb}.distinct()))
   }
   return result.distinctBy{it.server+":"+it.ratingKey}.take(12)
+ }
+ /**
+  * The result of [load] for the first of [paths] the server really has. Only "not found" moves on to the next
+  * path; any other failure is passed on, so a picture that is merely unreachable right now is tried again later.
+  */
+ fun <T> firstStored(paths:List<String>,load:(String)->T):T{
+  var missing:PlexHttpFailure?=null
+  for(path in paths)try{return load(path)}catch(e:PlexHttpFailure){if(e.status!=404)throw e;missing=e}
+  throw missing ?: IllegalArgumentException("No picture path")
  }
  /** Path on the user's own Plex server that returns [thumb] scaled down to at most [width] x [height]. */
  fun resizedArtPath(thumb:String,width:Int,height:Int):String{

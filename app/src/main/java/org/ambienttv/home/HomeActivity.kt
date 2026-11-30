@@ -562,7 +562,8 @@ class HomeActivity:Activity() {
   val spare=if(favourite==null)extras.spare else null
   val selected=chosen.toMutableList().also{if(spare!=null)it[2]=spare}
   val titles=listOf("Featured memory","Browse photos",if(spare!=null)"Another memory" else "Favourites","All Photos")
-  val descriptions=listOf(if(photoCount==0)"No cached photos" else extras.featuredDate ?: "Our favourite moments","All your family memories",
+  val needsSignIn=Photos.needsSignIn(this)
+  val descriptions=listOf(if(photoCount==0)"No cached photos" else PhotoSignInPolicy.label(extras.featuredDate ?: "Our favourite moments",needsSignIn),"All your family memories",
    if(spare!=null)extras.spareDate ?: "Open to add it to favourites" else if(favourite==null)"No favourites yet" else "Saved by you","$photoCount photos")
   fun load(view:OrientationPhotoView,file:File?,wide:Boolean,placeholder:View?) {
    if(!view.request(file?.name))return
@@ -726,7 +727,7 @@ class HomeActivity:Activity() {
   heading(if(favs)"Favourites" else "Your photos")
   val files=if(favs)favourites() else photoFiles()
   galleryIndex=galleryIndex.coerceIn(0,maxOf(0,(files.size-1)/8));val pages=(files.size+7)/8
-  subheading((if(favs)"Saved by you · ${files.size} "+(if(files.size==1)"photo" else "photos") else "Family memories · ${files.size} photos")+if(pages>1)" · Page ${galleryIndex+1} of $pages" else "",1050)
+  subheading((if(favs)"Saved by you · ${files.size} "+(if(files.size==1)"photo" else "photos") else PhotoSignInPolicy.label("Family memories",Photos.needsSignIn(this))+" · ${files.size} photos")+if(pages>1)" · Page ${galleryIndex+1} of $pages" else "",1050)
   val chips=listOf(tile("Favourites",selected=favs){galleryPage(true)},tile("All",selected=!favs){galleryPage(false)})
   chips.forEachIndexed{i,v->place(v,1530+i*184,236,174,58)}
   if(files.isEmpty()) place(text(if(favs)"Open a photo to add it to your favourites." else "No cached photos yet. Open connection settings.",28),244,340,1450,90)
@@ -739,7 +740,7 @@ class HomeActivity:Activity() {
   // Actions sit left to right from the content edge, whichever of them are present.
   val actions=mutableListOf<View>();var x=244
   fun action(label:String,width:Int,run:()->Unit){val v=tile(label,action=run);place(v,x,HomeLayout.PAGER_Y,width,72);x+=width+20;actions.add(v)}
-  if(files.isEmpty() && !favs)action("Photo connection settings",440){safeStart(Intent(this,SettingsActivity::class.java))}
+  if((files.isEmpty() || Photos.needsSignIn(this)) && !favs)action("Photo connection settings",440){safeStart(Intent(this,SettingsActivity::class.java))}
   action("Open Synology Photos",400){launchPackage("com.synology.projectkailash")}
   if(favs)action("Browse all photos",340){galleryPage(false)}
   if(galleryIndex>0)action("Previous page",280){galleryIndex--;galleryFocusLabel="Previous page";showPage("Photos")}
@@ -845,7 +846,7 @@ class HomeActivity:Activity() {
   heading("Ambient TV settings");subheading("Manage devices, services and photo display")
   val groups=listOf(
    "TV & devices" to listOf(Triple("TV & inputs","Configure connected TV",{showPage("TV")}),Triple("Android settings","System settings",{safeStart(Intent(Settings.ACTION_SETTINGS))}),Triple("Android screensaver settings","Display and timeout",{safeStart(Intent(Settings.ACTION_DREAM_SETTINGS))}),Triple("Home background",sky.mode.label,{cycleSky()})),
-   "Connected services" to listOf(Triple("Connect Plex","Manage your media server",{safeStart(Intent(this,PlexConnectActivity::class.java))}),Triple("Open Projectivy","Launch your TV interface",{launchPackage("com.spocky.projengmenu")}),Triple("Photo connection settings",PhotoSync.summary(this).substringBefore("\n"),{safeStart(Intent(this,SettingsActivity::class.java))})).filter{it.first!="Open Projectivy" || packageManager.getLeanbackLaunchIntentForPackage("com.spocky.projengmenu")!=null},
+   "Connected services" to listOf(Triple("Connect Plex","Manage your media server",{safeStart(Intent(this,PlexConnectActivity::class.java))}),Triple("Open Projectivy","Launch your TV interface",{launchPackage("com.spocky.projengmenu")}),Triple("Photo connection settings",PhotoSignInPolicy.label(PhotoSync.summary(this).substringBefore("\n"),Photos.needsSignIn(this)),{safeStart(Intent(this,SettingsActivity::class.java))})).filter{it.first!="Open Projectivy" || packageManager.getLeanbackLaunchIntentForPackage("com.spocky.projengmenu")!=null},
    "Personalisation" to listOf(Triple("Photo screensaver","Family photos and timing",{safeStart(Intent(this,DreamSettingsActivity::class.java))}),Triple("Status & backup","Connections and local preferences",{safeStart(Intent(this,MaintenanceActivity::class.java))}),Triple("Restore hidden videos","${HomeDismissals.count(this)} hidden from Home",{restoreHiddenVideos()}),Triple("Start screensaver","Show family memories now",{startScreensaver()})))
   val controls=mutableMapOf<Pair<Int,Int>,View>()
   groups.forEachIndexed{col,(title,entries)->place(text(title,26),244+col*554,316,530,48);entries.forEachIndexed{row,(label,detail,action)->val v=tile(label+"\n"+detail,action=action).apply{setTextSize(TypedValue.COMPLEX_UNIT_PX,23*scale);maxLines=3;val copy=android.text.SpannableString(text);val start=label.length+1;copy.setSpan(android.text.style.AbsoluteSizeSpan(p(20)),start,copy.length,0);text=copy};controls[col to row]=v;place(v,244+col*554,382+row*148,530,126)}}
