@@ -17,6 +17,17 @@ internal object AppHandover {
  fun toClose(previous:String?,next:String,self:String):String? =
   previous?.takeIf{it.isNotBlank() && next.isNotBlank() && it!=next && it!=self && next!=self}
 
+ /** Video apps seen to keep their player, and the TV's video decoder, after the viewer leaves for Home. */
+ private val keepsPlayingBehindHome=setOf("com.plexapp.android")
+ /** How long Home waits after Back so the player has let the decoder go: longer while a video is running. */
+ fun homeDelayMs(playing:Boolean)=if(playing)1800L else 600L
+
+ /**
+  * Whether the optional button helper holds the Home press back for a moment and presses Back in [front] first.
+  * Such an app closes its player on Back but not on Home, and ignores a Stop key in either case.
+  */
+ fun stopsBeforeHome(front:String?,enabled:Boolean):Boolean = enabled && front!=null && front in keepsPlayingBehindHome
+
  /** Call just before Home starts [next]. Remembers it, and closes the app left behind if the owner allows it. */
  fun opening(c:Context,next:String) {
   if(HomeActivity.previewFiles!=null || next.isBlank() || next==c.packageName)return

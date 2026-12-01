@@ -22,7 +22,18 @@ artwork hosts and weather provider have their own data handling policies.
 
 ## How credentials are handled
 
-Synology passwords and verification codes are used for sign-in and are not saved.
+Synology verification codes are used for sign-in and are not saved. The Synology
+username and password are saved only while **Stay signed in on this TV** is
+ticked: they are then encrypted like the session tokens and used to sign in
+again when the NAS ends the session (for example after a restart). If the NAS
+refuses the saved sign-in once, it is erased and not tried again. Untick the
+box, or use **Disconnect**, to keep nothing but the session.
+
+While the photo sign-in screen is open, the TV also offers **sign in from your
+phone**: it listens on your local network at a one-time address shown on the
+TV, and a phone on the same network can send the sign-in form to it. That hop
+is plain HTTP inside your home network, so use it only on a network you trust.
+It stops when the screen closes, and nothing received is stored or logged.
 Revocable Synology and Plex session tokens are encrypted with Android
 Keystore-backed AES-GCM storage. Android backup is disabled for the app. Sign-in
 windows block normal screenshots. Keystore protection is not a guarantee against
@@ -58,6 +69,10 @@ local integrations; this is not an HTTPS-only app.
 - **Accessibility, optional:** the legacy Home bridge requests window-change
   events and the active window's package name. Android grants broader access to
   accessibility services than this app uses. Leave it off if unnecessary.
+  With it on, the helper is also shown remote key presses. It acts on one: Home,
+  pressed while a video app known to keep the TV's video decoder behind Home is
+  in front. It presses Back once, then goes Home up to two seconds later. Other
+  keys pass through untouched; no key press is stored or sent anywhere.
 
 There is no camera, microphone, contacts or Android location permission. The app
 provides a read-only photo content provider to its own UID and the installed

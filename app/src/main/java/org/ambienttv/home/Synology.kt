@@ -54,10 +54,11 @@ class Synology(val base: String, private val sid: String = "") {
    return json.getJSONObject("data")
   } finally { conn.disconnect() }
  }
- fun login(user: String, password: String, otp: String): String {
-  val params = mutableMapOf("account" to user, "passwd" to password, "session" to "SynologyPhotos", "format" to "sid")
-  if(otp.isNotBlank()) params["otp_code"] = otp
-  return call("SYNO.API.Auth", "login", params, 6).getString("sid")
+ class SignedIn(val sid:String,val device:String)
+ /** [remember] asks the NAS to trust this device, so a later sign-in with [device] needs no verification code. */
+ fun signIn(user:String,password:String,otp:String,device:String="",remember:Boolean=false):SignedIn {
+  val data=call("SYNO.API.Auth","login",SynologyApiPolicy.loginParams(user,password,otp,device,remember),6)
+  return SignedIn(data.getString("sid"),data.optString("did").ifBlank{data.optString("device_id")})
  }
  fun personId(name: String): Int {
   require(name.isNotBlank()) { "Enter a person name in Photos settings" }

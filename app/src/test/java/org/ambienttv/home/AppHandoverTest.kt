@@ -16,4 +16,11 @@ class AppHandoverTest {
   assertNull(AppHandover.toClose(self,"com.example.videos",self));assertNull(AppHandover.toClose("com.example.films",self,self))
   assertNull(AppHandover.toClose("com.example.films","",self))
  }
+ @Test fun homeWaitsOnlyForAnAppKnownToKeepPlayingBehindIt(){
+  assertTrue(AppHandover.stopsBeforeHome("com.plexapp.android",true))
+  assertFalse(AppHandover.stopsBeforeHome("com.plexapp.android",false))
+  assertFalse(AppHandover.stopsBeforeHome("com.example.music",true));assertFalse(AppHandover.stopsBeforeHome(self,true))
+  assertTrue(AppHandover.homeDelayMs(true)>AppHandover.homeDelayMs(false));assertTrue(AppHandover.homeDelayMs(true)<=2000)
+  assertFalse(AppHandover.stopsBeforeHome(null,true));assertFalse(AppHandover.stopsBeforeHome("",true))
+ }
 }

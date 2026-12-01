@@ -15,13 +15,13 @@ internal object PlexFeed {
  // Revisiting a library page within five minutes reuses its listing. Cleared with the session.
  private val catalogPages=mutableMapOf<String,Pair<Long,PlexCatalogPage>>()
  private val artwork=BoundedTtlCache<ArtSource,ByteArray>(4*1024*1024,900000){it.size}
- private data class ArtSource(val server:Server,val thumb:String,val poster:Boolean)
+ private data class ArtSource(val server:Server,val thumb:String,val poster:Boolean,val spare:List<String> = emptyList())
  @Volatile private var artSources=emptyMap<String,ArtSource>()
  private fun publishArtwork(){
   val next=mutableMapOf<String,ArtSource>()
   catalogThumbs.forEach{(key,thumb)->servers[key.substringBefore(':')]?.let{next[key]=ArtSource(it,thumb,true)}}
   cached.forEach{item->servers[item.server]?.let{
-   next[item.server+":"+item.ratingKey]=ArtSource(it,item.thumb,false)
+   next[item.server+":"+item.ratingKey]=ArtSource(it,item.thumb,false,item.spare)
    // The library pages show the series or film poster for an in-progress item, under its own key.
    if(item.poster.isNotBlank())next[item.server+":p"+item.ratingKey]=ArtSource(it,item.poster,true)
   }}
@@ -109,11 +109,12 @@ internal object PlexFeed {
   * Server artwork as stored, or a copy resized by the same server when the stored file is too
   * large to hold or is in a format this TV cannot read. Still one bounded request per attempt.
   */
- private fun loadArt(c:Context,source:ArtSource):ByteArray{
+ private fun loadArt(c:Context,source:ArtSource):ByteArray=PlexProtocol.firstStored(listOf(source.thumb)+source.spare){loadStored(c,source,it)}
+ private fun loadStored(c:Context,source:ArtSource,thumb:String):ByteArray{
   val server=source.server
-  val original=try{PlexApi.request(c,server.base+source.thumb,server.token,maxBytes=6*1024*1024)}catch(_:IllegalArgumentException){null}
+  val original=try{PlexApi.request(c,server.base+thumb,server.token,maxBytes=6*1024*1024)}catch(_:IllegalArgumentException){null}
   if(original!=null && readable(original))return original
-  val resized=PlexProtocol.resizedArtPath(source.thumb,if(source.poster)384 else 768,if(source.poster)576 else 432)
+  val resized=PlexProtocol.resizedArtPath(thumb,if(source.poster)384 else 768,if(source.poster)576 else 432)
   return PlexApi.request(c,server.base+resized,server.token,maxBytes=2*1024*1024)
  }
  private fun readable(bytes:ByteArray):Boolean{

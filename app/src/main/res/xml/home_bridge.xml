@@ -4,4 +4,6 @@
  android:packageNames="com.google.android.tvlauncher"
  android:notificationTimeout="0"
  android:canRetrieveWindowContent="true"
+ android:accessibilityFlags="flagRequestFilterKeyEvents"
+ android:canRequestFilterKeyEvents="true"
  android:description="@string/home_bridge_description"/>

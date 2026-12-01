@@ -19,6 +19,10 @@ class SettingsActivity : Activity() {
  private lateinit var status: TextView
  private lateinit var syncDetails:TextView
  private lateinit var signIn: Button
+ private var phone:PhoneSignInServer?=null
+ override fun onDestroy(){phone?.stop();phone=null;super.onDestroy()}
+ // Leaving the screen ends the phone page too; the address is new each time the screen opens.
+ override fun onStop(){super.onStop();if(!isChangingConfigurations && phone!=null){phone?.stop();phone=null;finish()}}
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -64,8 +68,15 @@ class SettingsActivity : Activity() {
   label("Leave the code blank if your account does not use it.",18f)
   val localConsent = CheckBox(this).apply {
    text="Allow local HTTP connection to my NAS (unencrypted)"; textSize=20f; setTextColor(Color.WHITE)
+   // Already agreed to when this address was saved: do not ask again each time the session ends.
+   isChecked=Vault(this@SettingsActivity).read()?.first?.startsWith("http:")==true
    minHeight=dp(64); buttonTintList=android.content.res.ColorStateList.valueOf(Color.rgb(141,228,202)); content.addView(this)
   }
+  val remember = CheckBox(this).apply {
+   text="Stay signed in on this TV, so photos keep updating after the NAS restarts"; textSize=20f; setTextColor(Color.WHITE); isChecked=true
+   minHeight=dp(64); buttonTintList=android.content.res.ColorStateList.valueOf(Color.rgb(141,228,202)); content.addView(this)
+  }
+  label("When ticked, your NAS username and password are kept on this TV, encrypted. Untick to be asked again whenever the NAS ends the session.",18f)
   val base = EditText(this).apply { setText(Vault(this@SettingsActivity).read()?.first ?: ""); isSaveEnabled=false }
   fun button(text: String, action: ()->Unit) = Button(this).apply {
    this.text=text; textSize=20f; isAllCaps=false; minHeight=dp(60)
@@ -83,11 +94,14 @@ class SettingsActivity : Activity() {
    signIn.isEnabled=false; status.text="Signing in…"
    worker.execute {
     try {
-     val sid = Synology(address).login(username,pass,code)
+     val keep=remember.isChecked
+     val signed = Synology(address).signIn(username,pass,code,"",keep)
+     val sid = signed.sid
      Photos.clear(applicationContext)
      AppPreferences.savePerson(applicationContext,selectedPerson)
      AppPreferences.setDemo(applicationContext,false)
      Vault(this).save(address,sid)
+     if(keep)SavedSignIn.save(applicationContext,address,username,pass,signed.device)
      Photos.refresh(applicationContext,true) { message -> runOnUiThread { status.text=message;if(::syncDetails.isInitialized)syncDetails.text=PhotoSync.summary(this); signIn.isEnabled=true } }
     } catch(e: ApiFailure) { runOnUiThread {
      status.text=when(e.code) { 403 -> "MFA required. Re-enter password and current MFA code."
@@ -97,6 +111,32 @@ class SettingsActivity : Activity() {
       else -> "Sign-in rejected (code ${e.code})." }; signIn.isEnabled=true
     } } catch(_: Exception) { runOnUiThread { status.text="Could not connect securely. Check the NAS address and certificate."; signIn.isEnabled=true } }
    }
+  }
+  // Typing with a remote is slow: a phone on the same network can send the three fields instead.
+  val server=PhoneSignInServer{u,p,o->
+   // Runs on the page's own thread: start the usual sign-in, then wait for what this screen reports.
+   val started=java.util.concurrent.FutureTask<Boolean>{if(signIn.isEnabled){user.setText(u);password.setText(p);otp.setText(o);signIn.performClick();true}else false}
+   runOnUiThread(started)
+   if(try{started.get(5,java.util.concurrent.TimeUnit.SECONDS)}catch(_:Exception){false}!=true)"The TV is busy with an earlier sign-in. Try again in a moment."
+   else {
+    var answer:String?=null;val until=System.currentTimeMillis()+60000
+    while(answer==null && System.currentTimeMillis()<until){
+     try{Thread.sleep(300)}catch(_:InterruptedException){break}
+     val look=java.util.concurrent.FutureTask<String?>{if(signIn.isEnabled)status.text.toString() else null}
+     runOnUiThread(look);answer=try{look.get(5,java.util.concurrent.TimeUnit.SECONDS)}catch(_:Exception){null}
+    }
+    answer ?: "Still working: signing in and loading photos can take a few minutes. Check again shortly."
+   }
+  }
+  val address=server.start()
+  if(address!=null){
+   phone=server
+   // Test builds only: lets a developer read the one-time address without a screenshot of this protected window.
+   if(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE!=0)android.util.Log.i("PhoneSignIn",address)
+   label("Easier: sign in from your phone",24f,intro)
+   label("On the same Wi-Fi, open this in your phone's browser:",18f,intro)
+   label(address,24f,intro).setTextColor(Color.rgb(141,228,202))
+   label("The form goes straight to this TV over your home network, unencrypted, and only while this screen is open.",16f,intro)
   }
   label("Connection address",22f)
   base.apply {

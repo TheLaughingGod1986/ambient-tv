@@ -24,6 +24,7 @@ data class WatchItem(val title:String,val owner:String,val intentUri:String,val 
  }
 }
 object WatchNextReader {
+ private const val YOUTUBE="com.google.android.youtube.tv"
  private val artwork=BoundedTtlCache<String,ByteArray>(3*1024*1024,600000){it.size}
  fun trimArtwork(){artwork.clear()}
  fun readNative(c:Context)=merge(readProvider(c),directPlexCache,PlexFeed.hasSession(c))
@@ -48,28 +49,40 @@ object WatchNextReader {
  private fun readProvider(c:Context):List<WatchItem> {
   if(Build.VERSION.SDK_INT<26)return emptyList()
   return try {
-   val out=mutableListOf<WatchItem>();var rows=0;var continueRows=0;var youtubeRows=0;var youtubeNewest=0L
-   val seen=mutableSetOf<String>();val launchable=HashMap<String,Boolean>()
+   val found=mutableListOf<WatchItem>();var rows=0;var continueRows=0;var youtubeRows=0;var youtubeNewest=0L
+   val seen=mutableSetOf<String>();val launchable=HashMap<String,Boolean>();val audit=StringBuilder()
    c.contentResolver.query(android.media.tv.TvContract.WatchNextPrograms.CONTENT_URI,arrayOf("_id","package_name","watch_next_type","last_playback_position_millis","duration_millis","title","intent_uri","poster_art_uri","last_engagement_time_utc_millis"),null,null,"last_engagement_time_utc_millis DESC")?.use {cursor ->
     fun str(name:String):String {val i=cursor.getColumnIndex(name);return if(i>=0)cursor.getString(i).orEmpty() else ""}
     fun number(name:String):Long {val i=cursor.getColumnIndex(name);return if(i>=0 && !cursor.isNull(i))cursor.getLong(i) else -1}
     rows=cursor.count
     while(cursor.moveToNext()) {
-     if(str("package_name")=="com.google.android.youtube.tv"){youtubeRows++;youtubeNewest=maxOf(youtubeNewest,number("last_engagement_time_utc_millis"))}
+     if(str("package_name")==YOUTUBE){
+      youtubeRows++;youtubeNewest=maxOf(youtubeNewest,number("last_engagement_time_utc_millis"))
+      // Numbers only, no titles: row, type, published time, place, length.
+      audit.append(number("_id")).append(':').append(number("watch_next_type")).append(':').append(number("last_engagement_time_utc_millis")).append(':').append(number("last_playback_position_millis")).append(':').append(number("duration_millis")).append(' ')
+     }
      if(number("watch_next_type")!=0L)continue
      continueRows++;val owner=str("package_name")
-     if(owner !in setOf("com.plexapp.android","com.google.android.youtube.tv"))continue
+     if(owner !in setOf("com.plexapp.android",YOUTUBE))continue
      val position=number("last_playback_position_millis");val duration=number("duration_millis")
      if(owner=="com.plexapp.android" && !ResumePolicy.isUnfinished(position,duration))continue
-     if(owner=="com.google.android.youtube.tv" && HomeDismissalPolicy.completed(position,duration))continue
+     if(owner==YOUTUBE && HomeDismissalPolicy.completed(position,duration))continue
      val title=str("title");val link=str("intent_uri")
      if(title.isBlank() || link.isBlank() || !launchable.getOrPut(owner){c.packageManager.getLeanbackLaunchIntentForPackage(owner)!=null})continue
      val item=WatchItem(title,owner,link,str("poster_art_uri"),position,duration,number("last_engagement_time_utc_millis").coerceAtLeast(0),number("_id"))
-     if(out.count{it.owner==owner}<12 && seen.add(item.stableKey))out.add(item)
+     if(seen.add(item.stableKey))found.add(item)
     }
    } ?: throw IllegalStateException("Watch Next provider unavailable")
+   // YouTube can leave an old published time on a video it has just updated, so rank by when its place last moved.
+   val store=c.getSharedPreferences("watch-seen",0);val before=WatchRecencyPolicy.decode(store.getString(YOUTUBE,null))
+   val now=WatchRecencyPolicy.update(before,found.filter{it.owner==YOUTUBE}.map{it.intentUri to it.position},System.currentTimeMillis())
+   if(now!=before)store.edit().putString(YOUTUBE,WatchRecencyPolicy.encode(now)).apply()
+   val ranked=found.map{if(it.owner==YOUTUBE)it.copy(engagedAtMillis=WatchRecencyPolicy.rank(it.engagedAtMillis,now[it.intentUri]))else it}.sortedByDescending{it.engagedAtMillis}
+   val out=mutableListOf<WatchItem>()
+   for(item in ranked)if(out.count{it.owner==item.owner}<12)out.add(item)
+   val youtubeMovedAt=now.values.maxOfOrNull{it.at} ?: 0
    val snapshot=providerCache.update(out)
-   c.getSharedPreferences("feed-audit",0).edit().putInt("youtubeRows",youtubeRows).putLong("youtubeNewest",youtubeNewest).putInt("rows",rows).putInt("continueRows",continueRows).putBoolean("querySucceeded",true).putLong("providerReadAt",System.currentTimeMillis()).apply()
+   c.getSharedPreferences("feed-audit",0).edit().putInt("youtubeRows",youtubeRows).putLong("youtubeNewest",youtubeNewest).putLong("youtubeMovedAt",youtubeMovedAt).putString("youtubeRowAudit",audit.toString().trim()).putInt("rows",rows).putInt("continueRows",continueRows).putBoolean("querySucceeded",true).putLong("providerReadAt",System.currentTimeMillis()).apply()
    snapshot
   }catch(e:Exception){
    c.getSharedPreferences("feed-audit",0).edit().putString("errorType",e.javaClass.simpleName).putBoolean("querySucceeded",false).apply()
