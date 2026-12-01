@@ -10,7 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Only the revocable session is persisted; passwords and OTPs never are. */
+/** Encrypted storage for a revocable session. A password is kept (see SavedSignIn) only when the user ticks "Stay signed in"; codes never are. */
 class Vault(context: Context, private val namespace:String="session",private val alias:String="ambient-tv-session") {
  private val prefs = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
  private fun key(): SecretKey {

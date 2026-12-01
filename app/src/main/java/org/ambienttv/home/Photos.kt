@@ -38,9 +38,16 @@ object Photos {
    var stage = "session"
    try {
     val session = Vault(c).read() ?: throw ApiFailure(119)
-    val api = Synology(session.first,session.second)
+    val firstApi = Synology(session.first,session.second)
     stage = "person selection"
-    val person = api.personId(AppPreferences.person(c))
+    // A NAS restart ends the session; a saved sign-in, if the user chose one, renews it here.
+    val (api,person)=try{firstApi to firstApi.personId(AppPreferences.person(c))}catch(e:ApiFailure){
+     if(!SignInMemoryPolicy.ended(e.code))throw e
+     stage="sign-in renewal"
+     val renewed=SavedSignIn.renew(c,session.first) ?: throw e
+     stage="person selection"
+     renewed to renewed.personId(AppPreferences.person(c))
+    }
     stage = "recent photos and older memories"
     val excluded=state.getStringSet("excludedPhotoIds",emptySet()) ?: emptySet()
     val earliest=try{PhotoDatePolicy.parse(AppPreferences.earliestPhotoDay(c))}catch(_:IllegalArgumentException){null}
@@ -140,5 +147,5 @@ object Photos {
    Wallpaper("content://org.ambienttv.home.photos/${it.name}?render=6&w=$weatherBucket", WallpaperType.IMAGE, WallpaperDisplayMode.FIT_CENTER)
   }
  }
- @Synchronized fun clear(c: Context) { require(!running); Vault(c).clear(); PhotoSync.schedule(c,true); files(c).forEach { it.delete() }; c.getSharedPreferences("state",0).edit().clear().commit(); lastAttempt=0; WeatherRenderer.clear(c); WeatherStore.clear(c) }
+ @Synchronized fun clear(c: Context) { require(!running); Vault(c).clear(); SavedSignIn.clear(c); PhotoSync.schedule(c,true); files(c).forEach { it.delete() }; c.getSharedPreferences("state",0).edit().clear().commit(); lastAttempt=0; WeatherRenderer.clear(c); WeatherStore.clear(c) }
 }

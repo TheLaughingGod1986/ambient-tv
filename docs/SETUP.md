@@ -67,6 +67,10 @@ Open **Ambient TV Photos**, or **Settings → Photo connection settings** inside
    Give the person you want a unique name and copy it exactly.
 2. In the TV app, enter that name, your NAS username, password and current verification
    code if your account uses one. This is the NAS login, not a Plex account.
+   Typing is easier from a phone: open the address shown under **Easier: sign in
+   from your phone** on a phone on the same Wi-Fi.
+   Leave **Stay signed in on this TV** ticked if photos should keep updating
+   after the NAS restarts; a dedicated photos-only NAS account is a good fit.
 3. Scroll to **Connection address** and enter your own NAS address. Prefer HTTPS
    with a trusted certificate. A private IPv4 HTTP address is accepted only with
    the explicit unencrypted-connection checkbox. Public HTTP addresses and
